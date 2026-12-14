@@ -252,8 +252,12 @@ function connect() {
     captureQueue = captureQueue.then(() => capture(station))
       .catch(err => console.error("Recording a heart failed:",err.message));
   });
-  ws.addEventListener("error", () => ws.close());
-  ws.addEventListener("close", () => {
+  // A failed handshake can emit error and close. Calling close() from the
+  // error handler can synchronously dispatch the same error again in Node.
+  let disconnected = false;
+  function reconnect() {
+    if (disconnected) return;
+    disconnected = true;
     clearTimeout(deadline);
     prepared = false;
     stations.clear();
@@ -261,7 +265,9 @@ function connect() {
     lastDisplay.clear();
     lastRecognition = undefined;
     setTimeout(connect,3000);
-  });
+  }
+  ws.addEventListener("error", reconnect);
+  ws.addEventListener("close", reconnect);
 }
 let captureQueue = Promise.resolve();
 if (options.drive_bridge_key) {
